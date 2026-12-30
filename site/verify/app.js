@@ -38,7 +38,7 @@ function group(num,name,title,labels,record,values=labels.map((_,i)=>i+1)){
 function actions(next){
   return `<p id="error" role="alert"></p><div class="actions">
   ${data.page?'<button id="back">← 上一步</button>':uploadPath?'<small>完成后请点击提交问卷</small>':'<a href="https://survey.xiaoxai.top/verify/">打开在线问卷</a>'}
-  <button class="primary" id="next">${next}　→</button></div>`
+  <button type="button" class="primary" id="next">${next}　→</button></div>`
 }
 function intro(){
   return `<section class="hero"><p>您好！感谢您参与本次问卷调查。我是风景园林专业的研究生。<br>本问卷旨在了解公众对不同公园场景的休闲消费意愿，为公园休闲服务配置与运营优化提供参考。<br class="desktop-break">本问卷采用匿名方式，所有数据仅用于学术研究。您宝贵的意见将为本研究提供重要支撑，感谢<br class="desktop-break">您的支持与配合！</p></section>
@@ -65,7 +65,28 @@ function scene(){
   ${frequencyQuestion}
   ${actions(nextLabel)}</div></section>`
 }
-function mountVideo({url},backup=false,position=0){
+function releaseVideo(video){
+  if(!video)return
+  video.onerror=null
+  for(const release of [()=>video.dispose?.(),()=>video.pause(),()=>video.removeAttribute('src'),()=>video.load()]){
+    try{release()}catch(error){console.warn('Video cleanup',error.name)}
+  }
+}
+function mountVideo(scene,backup=false,position=0){
+  try{startVideo(scene,backup,position)}
+  catch(error){
+    console.warn('Video startup',error.name)
+    const box=app.querySelector('.placeholder')
+    if(!box)return
+    releaseVideo(box.querySelector('video'))
+    box.textContent='播放器未能启动。'
+    const retry=document.createElement('button')
+    retry.textContent='重新加载视频'
+    retry.onclick=()=>mountVideo(scene)
+    box.append(retry)
+  }
+}
+function startVideo({url},backup,position){
   const source=new URL(url)
   if(backup)source.hostname='video-1343626054.cos.ap-guangzhou.myqcloud.com'
 
@@ -86,13 +107,7 @@ function mountVideo({url},backup=false,position=0){
   video.autoplay=false
   video.loop=true
   video.setAttribute('aria-label','场景 '+data.page+' 视频')
-  const previous=box.querySelector('video')
-  if(previous){
-    previous.dispose?.()
-    previous.pause()
-    previous.removeAttribute('src')
-    previous.load()
-  }
+  releaseVideo(box.querySelector('video'))
   video.crossOrigin='anonymous'
   fallback.hidden=true
   box.replaceChildren(video,fallback)
@@ -132,7 +147,7 @@ function mountVideo({url},backup=false,position=0){
   if(position)video.addEventListener('loadedmetadata',()=>{video.currentTime=position},{once:true})
   video.src=source.href
   watch()
-  video.play().catch(async err=>{
+  Promise.resolve(video.play()).catch(async err=>{
     if(!active||!video.isConnected)return
     if(err.name==='NotAllowedError'){
       video.muted=true
@@ -146,13 +161,7 @@ function mountVideo({url},backup=false,position=0){
 }
 function render(){
   const previous=app.querySelector('video')
-  if(previous){
-    previous.onerror=null
-    previous.dispose?.()
-    previous.pause()
-    previous.removeAttribute('src')
-    previous.load()
-  }
+  let current
   if(uploadPath && document.querySelector('#status').textContent!=='保存失败，请勿关闭'){
     document.querySelector('#status').textContent=data.received?'答卷已上传':liveMode?'':'测试问卷'
   }
@@ -179,9 +188,9 @@ function render(){
     if(/^[A-Z0-9]*$/.test(data.code))input.value=data.code
   } else if(data.page<=scenes().length){
     app.innerHTML=scene()
-    const current=scenes()[data.page-1]
+    current=scenes()[data.page-1]
     app.querySelector('.odor').textContent='气味：'+plans[current.id].odor
-    if(current.url)mountVideo(current)
+
   }
   else app.innerHTML=`<section class="card done"><h1>感谢您的参与！</h1><p>${data.code} · ${service()} · 已完成全部场景评价</p>
     <p>${uploadPath && data.received?'云端已确认收到答卷，您可以下载 Excel 备份。':'此设备未连接提交服务。请下载 JSON 供研究者汇总，或下载 Excel 查看。'}</p>${actions('下载 Excel')}</section>`
@@ -202,7 +211,9 @@ function render(){
     json.onclick=backupJSON
     app.querySelector('.actions').insertBefore(json,app.querySelector('#next'))
   }
-  document.querySelector('#next').onclick=next
+  bindNavigation(app.querySelector('#next'))
+  releaseVideo(previous)
+  if(current?.url)mountVideo(current)
 }
 function sync(){
   const q7=document.querySelector('#field-q7')
@@ -210,6 +221,7 @@ function sync(){
   const freq=app.querySelector('#field-freq')
   if(!freq)return
   const skip=data.answers[data.page-1].willing===0
+  freq.hidden=skip
   freq.disabled=skip
   if(skip)freq.querySelectorAll('input').forEach(input=>input.checked=false)
 }
@@ -230,7 +242,7 @@ function changeScene(input){
   readScene()
   document.querySelector('#error').textContent=''
   save()
-  if(input.name==='willing'&&input.checked){
+  if(input.name==='willing'&&input.checked&&input.value==='1'){
     const panel=app.querySelector('.questions')
     const willing=app.querySelector('#field-willing')
     requestAnimationFrame(()=>{
@@ -254,7 +266,7 @@ app.onchange=e=>{
   const {name,value,checked}=e.target
   if(!name)return
   if(data.page){
-    if(e.target.type==='radio')changeScene(e.target)
+    if(e.target.type==='radio'&&data.answers[data.page-1]?.[name]!==Number(value))changeScene(e.target)
     return
   }
   delete data.endedAt
@@ -269,7 +281,39 @@ app.onchange=e=>{
   document.querySelector('#error').textContent=''
   save()
 }
-function next(){
+function bindNavigation(button){
+  let touch=null
+  function activate(){
+    if(!button.isConnected||button.disabled)return
+    try{advanceSurvey()}
+    catch(error){
+      console.warn('Survey navigation',error.name)
+      const status=app.querySelector('#error')
+      if(status)status.textContent='场景切换失败，请刷新页面后继续。'
+    }
+  }
+  button.addEventListener('click',activate)
+  // Some embedded browsers suppress the synthetic click after a tap.
+  button.addEventListener('touchstart',event=>{
+    touch=event.touches.length===1?event.touches[0]:null
+  },{passive:true})
+  button.addEventListener('touchcancel',()=>{touch=null})
+  button.addEventListener('touchmove',event=>{
+    const point=event.touches[0]
+    if(!point||event.touches.length!==1||touch&&Math.hypot(point.clientX-touch.clientX,point.clientY-touch.clientY)>12)touch=null
+  },{passive:true})
+  button.addEventListener('touchend',event=>{
+    const start=touch, end=event.changedTouches[0]
+    touch=null
+    if(!start||!end||start.identifier!==end.identifier||event.touches.length||!event.cancelable)return
+    if(Math.hypot(start.clientX-end.clientX,start.clientY-end.clientY)>12)return
+    const rect=button.getBoundingClientRect()
+    if(end.clientX<rect.left||end.clientX>rect.right||end.clientY<rect.top||end.clientY>rect.bottom)return
+    event.preventDefault()
+    activate()
+  },{passive:false})
+}
+function advanceSurvey(){
   if(data.page>scenes().length)return download()
   const code=document.querySelector('#code')
   if(code && !valid(data.code)){
@@ -279,8 +323,16 @@ function next(){
     document.querySelector('#error').textContent='请输入一个字母 A 至 L，例如 A。'
     return
   }
-  if(data.page)readScene()
-  const missing=[...app.querySelectorAll('fieldset:not([hidden]):not([disabled]) .choices')].find(el=>!el.querySelector(':checked'))
+  let missing
+  if(data.page){
+    readScene()
+    const answer=data.answers[data.page-1]
+    const required=answer.willing===1?['match','willing','freq']:['match','willing']
+    const name=required.find(key=>!Number.isInteger(answer[key]))
+    if(name)missing=app.querySelector('#field-'+name+' .choices')
+  }else{
+    missing=[...app.querySelectorAll('fieldset:not([hidden]) .choices')].find(el=>!el.querySelector(':checked'))
+  }
   if(missing){
     document.querySelector('#error').textContent='请完成第 '+missing.closest('fieldset').querySelector('i').textContent+' 题'
     missing.querySelector('input').focus({preventScroll:true})
