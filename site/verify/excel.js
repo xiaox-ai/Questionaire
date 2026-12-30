@@ -24,7 +24,7 @@ function surveySheets(records,lookup){
   const groups=new Set(records.map(d=>d.code))
   const prefix=groups.size===1?records[0].code:'场景'
   const cols=['序号','总答题时长','问卷开始时间','问卷结束时间','受试者编号','业态类型',
-    ...basic.map(x=>x[0].split('（')[0]),'收集模式']
+    ...basic.map(x=>x[0].split('（')[0])]
   const metrics=['场景编号','Image_ID','方案详情',...(lookup?['抽样组别']:[]),'气味',
     '您认为当前公园场景的景观环境与上述消费方案的匹配程度如何？',
     '假设您在当前公园场景中活动，您是否愿意选择上述消费方案？',
@@ -37,13 +37,13 @@ function surveySheets(records,lookup){
     const b=d.info
     const row=[seq,d.durationSeconds/86400,localTime(d.startedAt),localTime(d.endedAt),d.code,d.service,
       ...basic.slice(0,5).map((q,i)=>q[1][b['q'+(i+2)]-1]),
-      b.q7.map(x=>basic[5][1][x-1]).join('；'),d.mode==='live'?'正式':'预览']
+      b.q7.map(x=>basic[5][1][x-1]).join('；')]
     for(const a of d.scenes){
       const src=lookup?.[a.id]
       const image=src?.[2]||imageIDs[a.id]
       row.push(a.id,image,src?.[4]||[d.service,a.plan.style,a.plan.price+'元'].join('｜'),
         ...(lookup?[src[6]]:[]),a.plan.odor,matchLabels[a.match+2],
-        a.willing?'愿意消费':'不愿意消费',a.willing?frequency[4-a.freq]:'')
+        a.willing?'愿意消费':'不愿意消费',a.willing?frequency[4-a.freq]:0)
     }
     return row
   })
