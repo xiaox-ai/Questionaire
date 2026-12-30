@@ -9,7 +9,7 @@ header{padding:16px 0 24px;border-bottom:1px solid #cadad2}strong{letter-spacing
 button,input,select{font:inherit;padding:9px 14px;border:1px solid #c3d6cb;background:white;color:inherit;border-radius:9px}button,select{cursor:pointer}
 button:hover{border-color:#126549}.primary{background:#125d47;color:white}button:disabled{opacity:.5;cursor:default}
 section,article{background:white;border-radius:18px;border:1px solid #dce6df;padding:clamp(16px,3vw,30px)}
-#gate{max-width:590px;margin:7vh auto}#url{width:100%;margin:6px 0 20px;font-size:14px}#target{width:90px}
+#gate{max-width:590px;margin:7vh auto}#target{width:90px}
 nav{margin:24px 0 12px}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:20px 0}
 article{padding:18px 22px}article:first-child{background:#165846;color:white}b{display:block;font-size:30px;line-height:1.4}
 .line{padding:14px 0;border-top:1px solid #e8efeb;display:grid;grid-template-columns:34px 1fr 2fr 88px 86px;gap:14px}
@@ -20,7 +20,7 @@ progress{width:100%;height:10px;accent-color:#218260;border:0;border-radius:10px
 </style>
 <main><header><strong>城市公园研究　/　验证实验</strong><button id="logout" hidden>退出登录</button></header>
 <section id="gate"><h1>研究者登录</h1><p>仅限已授权的研究者查看收集进度和导出答卷。</p>
-<form id="auth"><label>管理云函数地址（本机首次使用时填写）<input type="url" required id="url" placeholder="https://1343626054-….ap-guangzhou.tencentscf.com/"></label>
+<form id="auth">
 <button class="primary">使用 GitHub 登录</button></form></section>
 <div id="board" hidden><nav><h1>问卷收集进度</h1><div class="row"><select id="mode" aria-label="收集模式"><option value="preview">测试答卷</option><option value="live">正式答卷</option></select>
 <button id="refresh">刷新进度</button><button id="save" class="primary" disabled>导出 Excel</button></div></nav>
@@ -32,8 +32,8 @@ progress{width:100%;height:10px;accent-color:#218260;border:0;border-radius:10px
 <output id="status" role="status"></output></main>
 <script src="../catalog.js"></script><script src="../config.js"></script><script src="../excel.js"></script>
 <script>
-const $=id=>document.getElementById(id), storeKey='park.admin.url'
-let session='', endpoint='', snapshot=null, busy=false
+const $=id=>document.getElementById(id), endpoint='https://1343626054-j8drveeowl.ap-guangzhou.tencentscf.com/'
+let session='', snapshot=null, busy=false
 const legacy=new Map()
 const date=ms=>new Date(ms+28800000).toISOString().slice(0,10)
 function message(t,err=false){$('status').textContent=t;$('status').className=err?'err':''}
@@ -57,19 +57,12 @@ async function api(action,params={}){
  if(!r.ok)throw Error('请求失败（'+r.status+'），请检查管理函数配置和读取权限。')
  return r.json()
 }
-function address(){
- const s=$('url').value.trim()
- if(!/^https:\/\/1343626054-[a-z0-9]+\.ap-guangzhou\.tencentscf\.com\/?$/.test(s)||s.includes('kqzu4s3pi7'))throw Error('请填写广州管理函数地址，不能使用提交函数。')
- return s
-}
 const encode=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
 $('auth').onsubmit=e=>{e.preventDefault();run(async()=>{
- endpoint=address()
  const {clientId}=await api('config')
  if(!clientId)throw Error('请检查管理云函数地址。')
  const state=crypto.randomUUID(),verifier=encode(crypto.getRandomValues(new Uint8Array(32)))
  const challenge=encode(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier)))
- localStorage.setItem(storeKey,endpoint)
  sessionStorage.setItem('park.oauth',JSON.stringify({endpoint,state,verifier}))
  location.assign('https://github.com/login/oauth/authorize?'+new URLSearchParams({client_id:clientId,redirect_uri:location.origin+'/verify/admin/',state,code_challenge:challenge,code_challenge_method:'S256'}))
 })}
@@ -154,15 +147,13 @@ $('target').value=localStorage.getItem('park.goal')||40
 $('target').onchange=()=>{if(!$('target').value||!$('target').checkValidity())$('target').value=localStorage.getItem('park.goal')||40;paint()}
 $('refresh').onclick=$('mode').onchange=()=>run(refresh)
 $('logout').onclick=()=>{reset();message('已退出。')}
-$('url').value=localStorage.getItem(storeKey)||''
 if(location.search){
  const q=new URLSearchParams(location.search)
  history.replaceState(null,'',location.pathname)
  run(async()=>{
   const auth=JSON.parse(sessionStorage.getItem('park.oauth')||'null')
   sessionStorage.removeItem('park.oauth')
-  if(!auth||auth.state!==q.get('state')||!q.get('code')||auth.endpoint!==address())throw Error('授权未完成，请重新登录。')
-  endpoint=auth.endpoint
+  if(!auth||auth.state!==q.get('state')||!q.get('code')||auth.endpoint!==endpoint)throw Error('授权未完成，请重新登录。')
   const result=await api('login',{code:q.get('code'),verifier:auth.verifier})
   if(result.version!==surveyVersion||!result.session)throw Error('请核对管理函数和问卷版本。')
   session=result.session;$('gate').hidden=true;$('board').hidden=$('logout').hidden=false
