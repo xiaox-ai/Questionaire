@@ -50,6 +50,9 @@ function intro(){
 }
 function scene(){
   const p=plan(), n=data.page, total=scenes().length, a=data.answers[n-1] ||= {}
+  const nextLabel=n===total?(uploadPath?'提交问卷':'完成问卷'):'下一场景'
+  const frequencyQuestion=group(3,'freq','如果您愿意选择该消费方案，您预估的消费频次是？',frequency,a,[4,3,2,1])
+  const useDialog=matchMedia('(max-width: 1024px), (any-pointer: coarse), (max-height: 820px)').matches
   return `<section class="split"><aside><div class="row"><strong>场景 ${n} / ${total}</strong><span class="odor"></span><small>编号 ${data.code}</small></div>
   <progress max="${total}" value="${n}"></progress>
   <div class="placeholder">场景 ${n} · 正在加载视频</div></aside>
@@ -60,8 +63,14 @@ function scene(){
   ${p.description?`${p.style}装饰风格：${p.description}`:''}</div>
   ${group(1,'match','您认为当前公园场景的景观环境与上述消费方案的匹配程度如何？',matchLabels,a,[-2,-1,0,1,2])}
   ${group(2,'willing','假设您在当前公园场景中活动，您是否愿意选择上述消费方案？',['愿意消费','不愿意消费'],a,[1,0])}
-  ${group(3,'freq','如果您愿意选择该消费方案，您预估的消费频次是？',frequency,a,[4,3,2,1])}
-  ${actions(n===total?(uploadPath?'提交问卷':'完成问卷'):'下一场景')}</div></section>`
+  ${useDialog?'<button type="button" id="edit-frequency" aria-haspopup="dialog" hidden></button>':frequencyQuestion}
+  ${actions(nextLabel)}</div></section>
+  ${useDialog?`<dialog id="frequency-dialog" aria-label="消费频次">
+    <small>场景 ${n} / ${total} · ${service()}</small>
+    ${frequencyQuestion}
+    <div class="actions"><button type="button" id="return-scene">返回修改</button>
+    <button type="button" class="primary" id="confirm-frequency">${nextLabel} →</button></div>
+  </dialog>`:''}`
 }
 function mountVideo({url},backup=false,position=0){
   const source=new URL(url)
@@ -183,6 +192,16 @@ function render(){
   }
   else app.innerHTML=`<section class="card done"><h1>感谢您的参与！</h1><p>${data.code} · ${service()} · 已完成全部场景评价</p>
     <p>${uploadPath && data.received?'云端已确认收到答卷，您可以下载 Excel 备份。':'此设备未连接提交服务。请下载 JSON 供研究者汇总，或下载 Excel 查看。'}</p>${actions('下载 Excel')}</section>`
+  const dialog=app.querySelector('#frequency-dialog')
+  if(dialog){
+    app.querySelector('#edit-frequency').onclick=openFrequency
+    dialog.querySelector('#return-scene').onclick=closeFrequency
+    dialog.querySelector('#confirm-frequency').onclick=()=>{
+      if(!data.answers[data.page-1].freq)return
+      closeFrequency()
+      next()
+    }
+  }
   sync()
   const back=document.querySelector('#back')
   if(back)back.onclick=()=>go(data.page-1)
@@ -206,24 +225,27 @@ function sync(){
   const q7=document.querySelector('#field-q7')
   if(q7)q7.hidden=data.info.q6===1
   const freq=document.querySelector('#field-freq')
-  if(freq)freq.hidden=data.answers[data.page-1].willing!==1
+  if(!freq)return
+  const answer=data.answers[data.page-1]
+  freq.hidden=answer.willing!==1
+  const edit=app.querySelector('#edit-frequency')
+  if(edit){
+    edit.hidden=freq.hidden
+    edit.textContent=answer.freq?'消费频次 · '+frequency[4-answer.freq]+'　修改':'选择消费频次 →'
+    app.querySelector('#confirm-frequency').disabled=!answer.freq
+  }
 }
-function revealFollowup(name){
-  const panel=app.querySelector('.questions')
-  if(!panel)return
-  requestAnimationFrame(()=>{
-    if(!panel.isConnected)return
-    const freq=panel.querySelector('#field-freq')
-    const next=panel.querySelector('#next')
-    const bounds=panel.getBoundingClientRect()
-    const first=name==='willing'&&!freq.hidden?freq:next
-    const top=first.getBoundingClientRect().top
-    const bottom=next.getBoundingClientRect().bottom
-    if(bottom>bounds.bottom-10||top<bounds.top){
-      const target=Math.min(panel.scrollHeight-panel.clientHeight,panel.scrollTop+top-bounds.top-8)
-      panel.scrollTop=Math.max(0,target)
-    }
-  })
+function openFrequency(){
+  const dialog=app.querySelector('#frequency-dialog')
+  if(!dialog||dialog.hasAttribute('open'))return
+  if(typeof dialog.showModal==='function')dialog.showModal()
+  else dialog.setAttribute('open','')
+  dialog.scrollTop=0
+}
+function closeFrequency(){
+  const dialog=app.querySelector('#frequency-dialog')
+  if(typeof dialog.close==='function')dialog.close()
+  else dialog.removeAttribute('open')
 }
 function updateAnswer(e){
   const {name,value,checked}=e.target
@@ -239,7 +261,13 @@ function updateAnswer(e){
   if(skipped)app.querySelectorAll('fieldset[hidden] input').forEach(el=>el.checked=false)
   document.querySelector('#error').textContent=''
   save()
-  if(name==='willing'||name==='freq')revealFollowup(name)
+  if(name==='willing'){
+    if(+value===1&&app.querySelector('#frequency-dialog'))openFrequency()
+    else {
+      const panel=app.querySelector('.questions')
+      if(panel)panel.scrollTop=panel.scrollHeight
+    }
+  }
 }
 app.onchange=e=>{
   if(e.target.type==='radio'&&['willing','freq'].includes(e.target.name)&&
@@ -262,6 +290,10 @@ function next(){
   }
   const selected=app.querySelector('input[name="willing"]:checked')
   if(selected&&data.answers[data.page-1].willing!==Number(selected.value))updateAnswer({target:selected})
+  if(selected?.value==='1'&&app.querySelector('#frequency-dialog')&&!data.answers[data.page-1].freq){
+    openFrequency()
+    return
+  }
   const missing=[...app.querySelectorAll('fieldset:not([hidden]) .choices')].find(el=>!el.querySelector(':checked'))
   if(missing){
     document.querySelector('#error').textContent='请完成第 '+missing.closest('fieldset').querySelector('i').textContent+' 题'

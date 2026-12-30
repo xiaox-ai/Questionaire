@@ -75,15 +75,17 @@ aside .row{padding:4px 16px;font-size:14px}
 }
 @media(max-width:700px){
 :root{font-size:15px}
-header>div{gap:3px 10px;height:auto;padding:7px 0;flex-wrap:wrap}
-header strong{font-size:clamp(13px,4.6vw,20px);gap:4px;width:100%;line-height:1.4;justify-content:center}
+header>div{gap:4px 6px;height:auto;padding:10px 0;flex-wrap:wrap}
+header strong,header #reset{white-space:nowrap}
+header #status{order:3;width:100%;text-align:right}
+header strong{font-size:min(3.72vw,20px);gap:0;line-height:1.4;letter-spacing:0}
 #status{margin-left:auto}
 header svg{display:none}
 #status,header button{font-size:12px}
-header button{padding-left:6px}
+header button{padding-left:5px;font-size:min(3.2vw,13px)}
 main{margin-top:12px}
 .hero,.card{padding:18px 14px;border-radius:14px}
-.hero{padding-bottom:32%;background-size:85% auto;margin-bottom:12px}
+.hero{padding-bottom:20%;background-size:54% auto;margin-bottom:12px}
 .hero p{width:100%;font-size:15px;line-height:1.8}
 .desktop-break{display:none}
 .offer{padding:10px}
@@ -147,4 +149,29 @@ aside small{font-size:12px}
   #field-freq .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   #field-freq label{min-width:0;min-height:44px;line-height:1.35}
   #field-freq input{flex-shrink:0}
+}
+
+#frequency-dialog:not([open]){display:none}
+#frequency-dialog[open]{
+  display:block;position:fixed;inset:0;z-index:1000;margin:auto;
+  width:min(92vw,480px);height:fit-content;max-height:90vh;max-height:90dvh;overflow-y:auto;
+  border:0;border-radius:18px;background:white;color:inherit;font:inherit;
+  padding:clamp(16px,4vw,26px);box-shadow:0 12px 48px #112f2950;
+  overscroll-behavior:contain;touch-action:pan-y
+}
+#frequency-dialog::backdrop{background:rgba(10,35,29,.58)}
+#frequency-dialog fieldset{margin:10px 0 16px}
+#frequency-dialog .choices{display:grid;grid-template-columns:1fr;gap:8px}
+#frequency-dialog label{min-height:46px;min-width:0}
+#frequency-dialog button{min-height:44px;padding:8px 12px}
+#frequency-dialog .actions{gap:6px}
+#edit-frequency{margin-top:10px;background:#edf6ef;width:100%;justify-content:center}
+@media(max-height:500px) and (min-width:540px){
+  #frequency-dialog .choices{grid-template-columns:1fr 1fr}
+}
+@media(max-width:1024px),(any-pointer:coarse),(max-height:820px){
+  .questions .actions{position:sticky;bottom:0;z-index:2;background:white;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px))}
+  .questions{padding-bottom:0}
+  .questions fieldset{scroll-margin-bottom:80px}
+  .questions{scroll-padding-bottom:80px}
 }
