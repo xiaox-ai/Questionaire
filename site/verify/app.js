@@ -52,7 +52,6 @@ function scene(){
   const p=plan(), n=data.page, total=scenes().length, a=data.answers[n-1] ||= {}
   const nextLabel=n===total?(uploadPath?'提交问卷':'完成问卷'):'下一场景'
   const frequencyQuestion=group(3,'freq','如果您愿意选择该消费方案，您预估的消费频次是？',frequency,a,[4,3,2,1])
-  const useDialog=matchMedia('(max-width: 1024px), (any-pointer: coarse), (max-height: 820px)').matches
   return `<section class="split"><aside><div class="row"><strong>场景 ${n} / ${total}</strong><span class="odor"></span><small>编号 ${data.code}</small></div>
   <progress max="${total}" value="${n}"></progress>
   <div class="placeholder">场景 ${n} · 正在加载视频</div></aside>
@@ -63,14 +62,8 @@ function scene(){
   ${p.description?`${p.style}装饰风格：${p.description}`:''}</div>
   ${group(1,'match','您认为当前公园场景的景观环境与上述消费方案的匹配程度如何？',matchLabels,a,[-2,-1,0,1,2])}
   ${group(2,'willing','假设您在当前公园场景中活动，您是否愿意选择上述消费方案？',['愿意消费','不愿意消费'],a,[1,0])}
-  ${useDialog?'<button type="button" id="edit-frequency" aria-haspopup="dialog" hidden></button>':frequencyQuestion}
-  ${actions(nextLabel)}</div></section>
-  ${useDialog?`<dialog id="frequency-dialog" aria-label="消费频次">
-    <small>场景 ${n} / ${total} · ${service()}</small>
-    ${frequencyQuestion}
-    <div class="actions"><button type="button" id="return-scene">返回修改</button>
-    <button type="button" class="primary" id="confirm-frequency">${nextLabel} →</button></div>
-  </dialog>`:''}`
+  ${frequencyQuestion}
+  ${actions(nextLabel)}</div></section>`
 }
 function mountVideo({url},backup=false,position=0){
   const source=new URL(url)
@@ -192,16 +185,6 @@ function render(){
   }
   else app.innerHTML=`<section class="card done"><h1>感谢您的参与！</h1><p>${data.code} · ${service()} · 已完成全部场景评价</p>
     <p>${uploadPath && data.received?'云端已确认收到答卷，您可以下载 Excel 备份。':'此设备未连接提交服务。请下载 JSON 供研究者汇总，或下载 Excel 查看。'}</p>${actions('下载 Excel')}</section>`
-  const dialog=app.querySelector('#frequency-dialog')
-  if(dialog){
-    app.querySelector('#edit-frequency').onclick=openFrequency
-    dialog.querySelector('#return-scene').onclick=closeFrequency
-    dialog.querySelector('#confirm-frequency').onclick=()=>{
-      if(!data.answers[data.page-1].freq)return
-      closeFrequency()
-      next()
-    }
-  }
   sync()
   const back=document.querySelector('#back')
   if(back)back.onclick=()=>go(data.page-1)
@@ -224,59 +207,67 @@ function render(){
 function sync(){
   const q7=document.querySelector('#field-q7')
   if(q7)q7.hidden=data.info.q6===1
-  const freq=document.querySelector('#field-freq')
+  const freq=app.querySelector('#field-freq')
   if(!freq)return
+  const skip=data.answers[data.page-1].willing===0
+  freq.disabled=skip
+  if(skip)freq.querySelectorAll('input').forEach(input=>input.checked=false)
+}
+// The three questions are always part of the page. Read native radio values
+// together, including at navigation time, independent of touch event order.
+function readScene(){
   const answer=data.answers[data.page-1]
-  freq.hidden=answer.willing!==1
-  const edit=app.querySelector('#edit-frequency')
-  if(edit){
-    edit.hidden=freq.hidden
-    edit.textContent=answer.freq?'消费频次 · '+frequency[4-answer.freq]+'　修改':'选择消费频次 →'
-    app.querySelector('#confirm-frequency').disabled=!answer.freq
+  for(const name of ['match','willing','freq']){
+    const checked=app.querySelector('input[name="'+name+'"]:checked')
+    if(checked)answer[name]=Number(checked.value)
+    else delete answer[name]
   }
-}
-function openFrequency(){
-  const dialog=app.querySelector('#frequency-dialog')
-  if(!dialog||dialog.hasAttribute('open'))return
-  if(typeof dialog.showModal==='function')dialog.showModal()
-  else dialog.setAttribute('open','')
-  dialog.scrollTop=0
-}
-function closeFrequency(){
-  const dialog=app.querySelector('#frequency-dialog')
-  if(typeof dialog.close==='function')dialog.close()
-  else dialog.removeAttribute('open')
-}
-function updateAnswer(e){
-  const {name,value,checked}=e.target
-  if(!name||e.target.type==='radio'&&!checked)return
-  delete data.endedAt
-  const record=data.page?data.answers[data.page-1]:data.info
-  if(name==='q7')record.q7=checked?[...record.q7,+value]:record.q7.filter(i=>i!==+value)
-  else record[name]=+value
-  if(name==='q6' && +value===1)record.q7=[]
-  if(name==='willing' && +value===0)delete record.freq
-  const skipped=name==='q6'?'q7':name==='willing'?'freq':null
+  if(answer.willing===0)delete answer.freq
   sync()
-  if(skipped)app.querySelectorAll('fieldset[hidden] input').forEach(el=>el.checked=false)
+}
+function changeScene(input){
+  delete data.endedAt
+  readScene()
   document.querySelector('#error').textContent=''
   save()
-  if(name==='willing'){
-    if(+value===1&&app.querySelector('#frequency-dialog'))openFrequency()
-    else {
-      const panel=app.querySelector('.questions')
-      if(panel)panel.scrollTop=panel.scrollHeight
-    }
+  if(input.name==='willing'&&input.checked){
+    const panel=app.querySelector('.questions')
+    const willing=app.querySelector('#field-willing')
+    requestAnimationFrame(()=>{
+      if(!panel.isConnected)return
+      const next=panel.querySelector('#next')
+      const bottom=Math.min(window.innerHeight,panel.getBoundingClientRect().bottom)
+      if(next.getBoundingClientRect().bottom<=bottom-6)return
+      const pinned=app.querySelector('aside')
+      if(getComputedStyle(pinned).position==='sticky'){
+        const top=pinned.getBoundingClientRect().height+8
+        window.scrollBy(0,Math.max(0,Math.min(willing.getBoundingClientRect().top-top,
+          next.getBoundingClientRect().bottom-window.innerHeight+20)))
+      }else panel.scrollTop=panel.scrollHeight
+    })
   }
 }
-app.onchange=e=>{
-  if(e.target.type==='radio'&&['willing','freq'].includes(e.target.name)&&
-     data.answers[data.page-1]?.[e.target.name]===Number(e.target.value))return
-  updateAnswer(e)
+app.oninput=e=>{
+  if(data.page&&e.target.type==='radio')changeScene(e.target)
 }
-// A tap on an already selected option does not fire change.
-app.onclick=e=>{
-  if(e.target.type==='radio'&&['willing','freq'].includes(e.target.name))updateAnswer(e)
+app.onchange=e=>{
+  const {name,value,checked}=e.target
+  if(!name)return
+  if(data.page){
+    if(e.target.type==='radio')changeScene(e.target)
+    return
+  }
+  delete data.endedAt
+  const record=data.info
+  if(name==='q7')record.q7=checked?[...record.q7,+value]:record.q7.filter(i=>i!==+value)
+  else record[name]=+value
+  if(name==='q6'&&+value===1){
+    record.q7=[]
+    app.querySelectorAll('#field-q7 input').forEach(el=>el.checked=false)
+  }
+  sync()
+  document.querySelector('#error').textContent=''
+  save()
 }
 function next(){
   if(data.page>scenes().length)return download()
@@ -288,18 +279,13 @@ function next(){
     document.querySelector('#error').textContent='请输入一个字母 A 至 L，例如 A。'
     return
   }
-  const selected=app.querySelector('input[name="willing"]:checked')
-  if(selected&&data.answers[data.page-1].willing!==Number(selected.value))updateAnswer({target:selected})
-  if(selected?.value==='1'&&app.querySelector('#frequency-dialog')&&!data.answers[data.page-1].freq){
-    openFrequency()
-    return
-  }
-  const missing=[...app.querySelectorAll('fieldset:not([hidden]) .choices')].find(el=>!el.querySelector(':checked'))
+  if(data.page)readScene()
+  const missing=[...app.querySelectorAll('fieldset:not([hidden]):not([disabled]) .choices')].find(el=>!el.querySelector(':checked'))
   if(missing){
     document.querySelector('#error').textContent='请完成第 '+missing.closest('fieldset').querySelector('i').textContent+' 题'
     missing.querySelector('input').focus({preventScroll:true})
     const panel=missing.closest('.questions')
-    if(panel)panel.scrollTop+=missing.closest('fieldset').getBoundingClientRect().top-panel.getBoundingClientRect().top-8
+    if(panel&&getComputedStyle(panel).overflowY!=='visible')panel.scrollTop+=missing.closest('fieldset').getBoundingClientRect().top-panel.getBoundingClientRect().top-8
     else missing.scrollIntoView({block:'center'})
     return
   }

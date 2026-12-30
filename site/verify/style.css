@@ -150,28 +150,18 @@ aside small{font-size:12px}
   #field-freq label{min-width:0;min-height:44px;line-height:1.35}
   #field-freq input{flex-shrink:0}
 }
-
-#frequency-dialog:not([open]){display:none}
-#frequency-dialog[open]{
-  display:block;position:fixed;inset:0;z-index:1000;margin:auto;
-  width:min(92vw,480px);height:fit-content;max-height:90vh;max-height:90dvh;overflow-y:auto;
-  border:0;border-radius:18px;background:white;color:inherit;font:inherit;
-  padding:clamp(16px,4vw,26px);box-shadow:0 12px 48px #112f2950;
-  overscroll-behavior:contain;touch-action:pan-y
-}
-#frequency-dialog::backdrop{background:rgba(10,35,29,.58)}
-#frequency-dialog fieldset{margin:10px 0 16px}
-#frequency-dialog .choices{display:grid;grid-template-columns:1fr;gap:8px}
-#frequency-dialog label{min-height:46px;min-width:0}
-#frequency-dialog button{min-height:44px;padding:8px 12px}
-#frequency-dialog .actions{gap:6px}
-#edit-frequency{margin-top:10px;background:#edf6ef;width:100%;justify-content:center}
-@media(max-height:500px) and (min-width:540px){
-  #frequency-dialog .choices{grid-template-columns:1fr 1fr}
-}
-@media(max-width:1024px),(any-pointer:coarse),(max-height:820px){
-  .questions .actions{position:sticky;bottom:0;z-index:2;background:white;padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px))}
-  .questions{padding-bottom:0}
-  .questions fieldset{scroll-margin-bottom:80px}
-  .questions{scroll-padding-bottom:80px}
+#field-freq:disabled{color:#65736c}
+#field-freq:disabled label{background:#f4f6f5;color:#6b7771;cursor:default}
+#field-freq:disabled legend:after{content:"（不愿意消费，自动跳过）";font-weight:400;font-size:.9em}
+@media(max-width:960px){
+  /* Use normal document scrolling below the pinned panorama. */
+  .evaluating{display:block;height:auto;overflow:visible}
+  .evaluating .split{display:block;height:auto}
+  .evaluating aside{
+    position:sticky;top:0;z-index:3;
+    height:min(40vh,calc(56.25vw + 38px));
+    height:min(40dvh,calc(56.25vw + 38px))
+  }
+  .evaluating .questions{overflow:visible;overscroll-behavior:auto}
+  .questions .choices{scroll-margin-top:min(40vh,calc(56.25vw + 38px))}
 }
