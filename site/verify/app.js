@@ -1,6 +1,6 @@
 'use strict'
 const app = document.querySelector('#app')
-const key = surveyVersion
+const key = liveMode && uploadPath ? surveyVersion+'-live' : surveyVersion
 const blank = () => ({code:'', page:0, info:{q7:[]}, answers:[]})
 let data = blank()
 const warn = () => document.querySelector('#status').textContent='保存失败，请勿关闭'
@@ -37,11 +37,11 @@ function group(num,name,title,labels,record,values=labels.map((_,i)=>i+1)){
 }
 function actions(next){
   return `<p id="error" role="alert"></p><div class="actions">
-  ${data.page?'<button id="back">← 上一步</button>':uploadPath?(liveMode?'<small>完成后请点击提交问卷</small>':'<small>仅限模拟数据，点击提交后将上传至腾讯云</small>'):'<small>答案仅保存在本机，不会自动上传</small>'}
+  ${data.page?'<button id="back">← 上一步</button>':uploadPath?'<small>完成后请点击提交问卷</small>':'<a href="https://survey.xiaoxai.top/verify/">打开在线问卷</a>'}
   <button class="primary" id="next">${next}　→</button></div>`
 }
 function intro(){
-  return `<section class="hero"><p>您好！感谢您参与本次问卷调查。我是风景园林专业的研究生。<br>本问卷旨在了解公众对不同公园场景的休闲消费意愿，为公园休闲服务配置与运营优化提供参考。<br>本问卷采用匿名方式，所有数据仅用于学术研究。您宝贵的意见将为本研究提供重要支撑，感谢<br>您的支持与配合！</p></section>
+  return `<section class="hero"><p>您好！感谢您参与本次问卷调查。我是风景园林专业的研究生。<br>本问卷旨在了解公众对不同公园场景的休闲消费意愿，为公园休闲服务配置与运营优化提供参考。<br class="desktop-break">本问卷采用匿名方式，所有数据仅用于学术研究。您宝贵的意见将为本研究提供重要支撑，感谢<br class="desktop-break">您的支持与配合！</p></section>
   <section class="card"><h2><span>第一部分</span>基础信息</h2>
   <fieldset><legend><i>1</i>受试者编号</legend>
   <div class="row"><input id="code" aria-label="受试者编号" maxlength="8" autocomplete="off" value="${valid(data.code)?data.code:''}"></div></fieldset>
@@ -52,18 +52,21 @@ function scene(){
   const p=plan(), n=data.page, total=scenes().length, a=data.answers[n-1] ||= {}
   return `<section class="split"><aside><div class="row"><strong>场景 ${n} / ${total}</strong><span class="odor"></span><small>编号 ${data.code}</small></div>
   <progress max="${total}" value="${n}"></progress>
-  <div class="placeholder">场景 ${n} · 视频待接入</div></aside>
+  <div class="placeholder">场景 ${n} · 正在加载视频</div></aside>
   <div class="questions"><h2><span>第二部分</span>公园场景消费意愿评价</h2>
   <p class="guide">请结合视频中的绿化程度、空间开敞度、路面占比等<mark>景观特征</mark>和您的实际感受，评价当前公园场景与所示消费方案的匹配程度和您的消费意愿。</p>
   <div class="offer">假设该场景提供以下消费方案${p.example?'（示例）':''}
-  <strong><span>${service()}</span><span>${p.price==null?'价格待配置':p.price+' 元/次'}</span><span>${p.style?p.style+'装饰风格':'风格待配置'}</span></strong>
+  <strong><span>${service()}</span><span>${p.price==null?'价格待配置':p.price+'元/次'}</span><span>${p.style?p.style+'装饰风格':'风格待配置'}</span></strong>
   ${p.description?`${p.style}装饰风格：${p.description}`:''}</div>
   ${group(1,'match','您认为当前公园场景的景观环境与上述消费方案的匹配程度如何？',matchLabels,a,[-2,-1,0,1,2])}
   ${group(2,'willing','假设您在当前公园场景中活动，您是否愿意选择上述消费方案？',['愿意消费','不愿意消费'],a,[1,0])}
   ${group(3,'freq','如果您愿意选择该消费方案，您预估的消费频次是？',frequency,a,[4,3,2,1])}
   ${actions(n===total?(uploadPath?'提交问卷':'完成问卷'):'下一场景')}</div></section>`
 }
-function mountVideo({url}){
+function mountVideo({url},backup=false,position=0){
+  const source=new URL(url)
+  if(backup)source.hostname='video-1343626054.cos.ap-guangzhou.myqcloud.com'
+
   const box=app.querySelector('.placeholder')
   const video=document.createElement('video')
   const fallback=document.createElement('div')
@@ -74,36 +77,70 @@ function mountVideo({url}){
   fallback.setAttribute('role','alert')
   video.controls=false
   video.playsInline=true
+  video.preload='auto'
+  video.setAttribute('webkit-playsinline','')
+  video.setAttribute('playsinline','')
   video.muted=playback.muted
   video.autoplay=false
   video.loop=true
   video.setAttribute('aria-label','场景 '+data.page+' 视频')
-  function begin(){
-    video.play().catch(err=>{
-      if(err.name==='NotAllowedError'&&video.isConnected){
-        video.muted=true
-        video.play().catch(()=>{box.querySelector(".pano-bar button").textContent="播放"})
-      }
-    })
+  const previous=box.querySelector('video')
+  if(previous){
+    previous.dispose?.()
+    previous.pause()
+    previous.removeAttribute('src')
+    previous.load()
   }
-  function failed(){
-    video.pause()
-    video.hidden=true
-    fallback.hidden=false
-  }
-  video.onerror=failed
-  retry.onclick=()=>mountVideo({url})
   video.crossOrigin='anonymous'
   fallback.hidden=true
-  box.querySelector('video')?.dispose?.()
   box.replaceChildren(video,fallback)
-  if(!panorama(box,video,failed)){
-    failed()
-    fallback.firstChild.textContent='全景播放需要 WebGL，请更换浏览器或开启硬件加速。'
+  let active=true,timer
+  function stopTimer(){clearTimeout(timer)}
+  function failed(reason){
+    if(!active||!video.isConnected)return
+    active=false
+    stopTimer()
+    video.pause()
+    video.hidden=true
+    fallback.firstChild.textContent=reason
+    fallback.hidden=false
+  }
+  function switchSource(){
+    if(!active||!video.isConnected)return
+    if(!backup&&source.hostname==='xiaoxai.top'){
+      mountVideo({url},true,video.currentTime||position)
+      return
+    }
+    failed(video.error?.code===3?'视频解码失败，请尝试更新浏览器。':'视频加载失败，请重新加载或切换网络。')
+  }
+  retry.onclick=()=>mountVideo({url})
+  if(!panorama(box,video,()=>failed('全景渲染中断，请重新加载或开启硬件加速。'))){
+    failed('全景播放需要 WebGL，请更换浏览器或开启硬件加速。')
     return
   }
-  video.src=url
-  begin()
+  const dispose=video.dispose
+  video.dispose=()=>{active=false;stopTimer();video.onerror=null;dispose()}
+  function watch(){
+    stopTimer()
+    if(active)timer=setTimeout(switchSource,backup?25000:10000)
+  }
+  video.onerror=switchSource
+  video.addEventListener('waiting',watch)
+  for(const event of ['playing','canplay','pause'])video.addEventListener(event,stopTimer)
+  if(position)video.addEventListener('loadedmetadata',()=>{video.currentTime=position},{once:true})
+  video.src=source.href
+  watch()
+  video.play().catch(async err=>{
+    if(!active||!video.isConnected)return
+    if(err.name==='NotAllowedError'){
+      video.muted=true
+      try{await video.play();return}catch{}
+    }
+    if(active&&!video.error){
+      stopTimer()
+      box.querySelector('.pano-bar button').textContent='点击播放'
+    }
+  })
 }
 function render(){
   const previous=app.querySelector('video')
@@ -115,7 +152,7 @@ function render(){
     previous.load()
   }
   if(uploadPath && document.querySelector('#status').textContent!=='保存失败，请勿关闭'){
-    document.querySelector('#status').textContent=data.received?'答卷已上传':liveMode?'草稿已保存至本机':'云端测试 · 仅限模拟数据'
+    document.querySelector('#status').textContent=data.received?'答卷已上传':liveMode?'':'测试问卷'
   }
   document.body.classList.toggle("evaluating",data.page>0 && data.page<=scenes().length)
   if(!data.page){
@@ -145,7 +182,7 @@ function render(){
     if(current.url)mountVideo(current)
   }
   else app.innerHTML=`<section class="card done"><h1>感谢您的参与！</h1><p>${data.code} · ${service()} · 已完成全部场景评价</p>
-    <p>${uploadPath && data.received?'云端已确认收到答卷，您可以下载 Excel 备份。':'本机预览不会自动上传。请下载 JSON 供研究者汇总，或下载 Excel 查看。'}</p>${actions('下载 Excel')}</section>`
+    <p>${uploadPath && data.received?'云端已确认收到答卷，您可以下载 Excel 备份。':'此设备未连接提交服务。请下载 JSON 供研究者汇总，或下载 Excel 查看。'}</p>${actions('下载 Excel')}</section>`
   sync()
   const back=document.querySelector('#back')
   if(back)back.onclick=()=>go(data.page-1)
@@ -238,7 +275,7 @@ async function submitResponse(){
     button.textContent='重新提交'
     error.textContent=({
       'HTTP 409':'网站和云函数的收集模式不同，请下载 JSON 备份并联系研究人员。',
-      'HTTP 503':'云端暂未开放测试提交，请先下载备份。',
+      'HTTP 503':'云端暂未开放提交，请先下载备份。',
       'HTTP 403':'当前网站未获提交权限，请核对问卷网址。',
       'HTTP 400':'答卷未通过校验，请检查问卷版本和答案。'
     })[reason.message] || '未收到云端保存确认，请重试或下载备份。'
@@ -256,7 +293,7 @@ function responseData(){
   save()
   const {startedAt,endedAt}=data
   const durationSeconds=Math.floor(endedAt/1000)-Math.floor(startedAt/1000)
-  return {startedAt,endedAt,durationSeconds,version:key,mode:uploadPath&&liveMode?'live':'preview',id:data.submissionId,code:data.code,info:data.info,service:service(),
+  return {startedAt,endedAt,durationSeconds,version:surveyVersion,mode:uploadPath&&liveMode?'live':'preview',id:data.submissionId,code:data.code,info:data.info,service:service(),
     scenes:scenes().map(({id},i)=>({id,plan:plans[id],...data.answers[i]}))}
 }
 function backupJSON(){
@@ -275,5 +312,3 @@ function download(){
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 render()
-
-

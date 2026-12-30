@@ -22,9 +22,9 @@ p{color:#50675f;font-size:15px;margin-top:12px}
 .card{background:white;padding:30px 42px;border:1px solid var(--line);box-shadow:0 6px 28px #17433306}
 h2{font-size:23px}
 h2 span,i{background:#e6f3eb;color:var(--green);font-size:14px;font-weight:600;border-radius:7px;padding:3px 12px}
-fieldset{padding:0;margin:24px 0 0;border:0;min-width:0}
-fieldset+fieldset{border-top:1px solid var(--line);padding-top:21px;margin-top:21px}
-legend{float:left;width:100%;font-weight:bold;padding:0;margin-bottom:12px}
+fieldset{padding:0;margin:16px 0 0;border:0;min-width:0}
+fieldset+fieldset{border-top:1px solid var(--line);padding-top:13px;margin-top:13px}
+legend{float:left;width:100%;font-weight:bold;padding:0;margin-bottom:8px}
 i{display:inline-block;font-style:normal;width:26px;text-align:center;margin-right:10px;padding:1px;border-radius:50%}
 .choices,.row{clear:both;flex-wrap:wrap}
 .choices{display:flex;gap:10px}
@@ -38,7 +38,7 @@ label:has(:focus-visible),#code:focus{outline:2px solid #459b81}
 .many label{min-width:0}
 input[type=checkbox]{flex-shrink:0}
 .actions,aside .row{justify-content:space-between}
-.actions{border-top:1px solid var(--line);padding-top:22px}
+.actions{border-top:1px solid var(--line);padding-top:14px}
 .primary{background:var(--green);color:white;padding:11px 24px}
 .primary:hover{background:#114939;color:white}
 #error{color:#ae412f;margin:16px 0}
@@ -57,7 +57,7 @@ progress::-webkit-progress-value{background:#94d7ad}
 .placeholder [role=alert]{padding:12px;text-align:center}
 .placeholder button{margin:10px auto 0;padding:5px 14px}
 .questions{overflow:auto;overscroll-behavior:contain;background:white;padding:clamp(16px,2vw,36px)}
-.guide{font-size:1.05rem;font-weight:600;color:#243e37;margin:14px 0 18px}
+.guide{font-size:1.05rem;font-weight:600;color:#243e37;margin:10px 0 12px}
 mark{background:linear-gradient(transparent 58%,#fce6a9 58%);color:#075941;font-weight:700}
 .offer{background:#edf6ef;border-left:4px solid var(--green);padding:14px 16px;border-radius:6px;font-size:1rem}
 .offer strong{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0;color:#095440;font-size:1.15rem;margin:5px 0}
@@ -85,9 +85,12 @@ main{margin-top:12px}
 .hero,.card{padding:18px 14px;border-radius:14px}
 .hero{padding-bottom:32%;background-size:85% auto;margin-bottom:12px}
 .hero p{width:100%;font-size:15px;line-height:1.8}
-.offer strong{font-size:1.04rem}
-.offer span:first-child{width:100%}
-.offer span:nth-child(2):before{display:none}
+.desktop-break{display:none}
+.offer{padding:10px}
+.offer strong{flex-wrap:nowrap;white-space:nowrap;font-size:clamp(11px,3.9vw,17px);gap:0}
+.offer span+span:before{margin:0}
+fieldset+fieldset{margin-top:10px;padding-top:10px}
+header button{margin-left:auto}
 h1{font-size:clamp(19px,6vw,26px);letter-spacing:0}
 h2{font-size:18px;gap:7px}
 h2 span{font-size:12px;padding:3px 7px}
@@ -128,3 +131,10 @@ aside small{font-size:12px}
 .placeholder video{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none}
 .placeholder video[hidden]~canvas,.placeholder video[hidden]~.pano-bar{display:none}
 .done .actions{flex-wrap:wrap}
+
+#status:empty{display:none}
+.offer{container-type:inline-size}
+@container (max-width:420px){
+  .offer strong{flex-wrap:nowrap;white-space:nowrap;font-size:min(17px,4.45cqi)}
+  .offer span+span:before{margin:0}
+}
