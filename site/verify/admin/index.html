@@ -52,9 +52,11 @@ async function run(fn){
 async function api(action,params={}){
  const r=await fetch(endpoint,{method:'POST',redirect:'error',credentials:'omit',cache:'no-store',
  headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session,...params}),signal:AbortSignal.timeout(65000)})
+ const step={config:'获取登录配置',login:'验证 GitHub 身份',list:'读取答卷列表',legacy:'识别旧答卷',export:'导出答卷'}[action]
+ if(r.status===433)throw Error(step+'超时（433）。'+(action==='login'||action==='config'?'请重新登录。若仍超时，请检查 park-survey-admin 的执行超时时间和公网访问。':'请重试，并检查管理函数的执行超时时间。'))
  if(r.status===401){reset();throw Error('登录已过期，请重新登录。')}
  if(r.status===403)throw Error('账号未获授权或 GitHub 登录失败。')
- if(!r.ok)throw Error('请求失败（'+r.status+'），请检查管理函数配置和读取权限。')
+ if(!r.ok)throw Error(step+'失败（'+r.status+'）。'+(action==='login'||action==='config'?'请检查管理函数的 GitHub 登录配置和公网连接。':'请检查管理函数日志及 COS 读取权限。'))
  return r.json()
 }
 const encode=a=>btoa(String.fromCharCode(...new Uint8Array(a))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','')
