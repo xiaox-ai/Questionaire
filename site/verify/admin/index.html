@@ -30,7 +30,7 @@ progress{width:100%;height:10px;accent-color:#218260;border:0;border-radius:10px
 <p>目标保存在本机。超额样本计入总数，不抵扣其他组的缺额。</p><div id="rows"></div></section>
 <p>仅统计已提交的答卷，按北京时间计算。导出当前清单，每份一行，按 A–L 分组，序号按开始时间排列。</p></div>
 <output id="status" role="status"></output></main>
-<script src="../catalog.js"></script><script src="../config.js"></script><script src="../excel.js"></script>
+<script src="../catalog.js"></script><script src="../config.js"></script><script src="../excel.js?v=compact12"></script>
 <script>
 const $=id=>document.getElementById(id), endpoint='https://1343626054-j8drveeowl.ap-guangzhou.tencentscf.com/'
 let session='', snapshot=null, busy=false
@@ -122,26 +122,13 @@ async function refresh(){
  $('meta').textContent=surveyVersion+'　更新于 '+new Date().toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'})+'（北京）'
  paint();message('')
 }
-function sheets(records,research){
- const sheet=surveySheets(records,research)[0]
- const [header,...rows]=sheet.rows
- const base=13, width=header.length-base
- const cols=header.slice(0,base)
- for(const code of Object.keys(services))cols.push(...header.slice(base).map(h=>h.replace(/^(场景|[A-L])(?=\d)/,code)))
- return [{name:sheet.name,rows:[cols,...rows.map(row=>{
-  const wide=row.slice(0,base)
-  wide.length=base+width*Object.keys(services).indexOf(row[4])
-  wide.push(...row.slice(base))
-  return wide
- })]}]
-}
 $('save').onclick=()=>run(async()=>{
  const {mode,files}=snapshot, records=[]
  let research
  await batch('export',mode,files,data=>{records.push(...data.records);if(data.research)research=data.research})
  if(!research||records.length!==files.length)throw Error('导出不完整，已停止。')
  const link=document.createElement('a')
- link.href=URL.createObjectURL(SurveyExcel.workbook(sheets(records,research)))
+ link.href=URL.createObjectURL(SurveyExcel.workbook(surveySheets(records,research)))
  link.download='验证问卷_'+(mode==='live'?'正式':'测试')+'_'+date(Date.now())+'_'+records.length+'份.xlsx'
  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);message('已生成 '+records.length+' 份答卷的汇总表。')
 })
