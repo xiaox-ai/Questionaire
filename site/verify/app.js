@@ -208,9 +208,26 @@ function sync(){
   const freq=document.querySelector('#field-freq')
   if(freq)freq.hidden=data.answers[data.page-1].willing!==1
 }
-app.onchange=e=>{
+function revealFollowup(name){
+  const panel=app.querySelector('.questions')
+  if(!panel)return
+  requestAnimationFrame(()=>{
+    if(!panel.isConnected)return
+    const freq=panel.querySelector('#field-freq')
+    const next=panel.querySelector('#next')
+    const bounds=panel.getBoundingClientRect()
+    const first=name==='willing'&&!freq.hidden?freq:next
+    const top=first.getBoundingClientRect().top
+    const bottom=next.getBoundingClientRect().bottom
+    if(bottom>bounds.bottom-10||top<bounds.top){
+      const target=Math.min(panel.scrollHeight-panel.clientHeight,panel.scrollTop+top-bounds.top-8)
+      panel.scrollTop=Math.max(0,target)
+    }
+  })
+}
+function updateAnswer(e){
   const {name,value,checked}=e.target
-  if(!name)return
+  if(!name||e.target.type==='radio'&&!checked)return
   delete data.endedAt
   const record=data.page?data.answers[data.page-1]:data.info
   if(name==='q7')record.q7=checked?[...record.q7,+value]:record.q7.filter(i=>i!==+value)
@@ -222,6 +239,16 @@ app.onchange=e=>{
   if(skipped)app.querySelectorAll('fieldset[hidden] input').forEach(el=>el.checked=false)
   document.querySelector('#error').textContent=''
   save()
+  if(name==='willing'||name==='freq')revealFollowup(name)
+}
+app.onchange=e=>{
+  if(e.target.type==='radio'&&['willing','freq'].includes(e.target.name)&&
+     data.answers[data.page-1]?.[e.target.name]===Number(e.target.value))return
+  updateAnswer(e)
+}
+// A tap on an already selected option does not fire change.
+app.onclick=e=>{
+  if(e.target.type==='radio'&&['willing','freq'].includes(e.target.name))updateAnswer(e)
 }
 function next(){
   if(data.page>scenes().length)return download()
@@ -233,11 +260,15 @@ function next(){
     document.querySelector('#error').textContent='请输入一个字母 A 至 L，例如 A。'
     return
   }
+  const selected=app.querySelector('input[name="willing"]:checked')
+  if(selected&&data.answers[data.page-1].willing!==Number(selected.value))updateAnswer({target:selected})
   const missing=[...app.querySelectorAll('fieldset:not([hidden]) .choices')].find(el=>!el.querySelector(':checked'))
   if(missing){
     document.querySelector('#error').textContent='请完成第 '+missing.closest('fieldset').querySelector('i').textContent+' 题'
-    missing.querySelector('input').focus()
-    missing.scrollIntoView({block:'center'})
+    missing.querySelector('input').focus({preventScroll:true})
+    const panel=missing.closest('.questions')
+    if(panel)panel.scrollTop+=missing.closest('fieldset').getBoundingClientRect().top-panel.getBoundingClientRect().top-8
+    else missing.scrollIntoView({block:'center'})
     return
   }
   if(data.page===scenes().length){
