@@ -8,7 +8,7 @@ const basic = [
 ]
 const frequency = ['每周1-2次及以上','每月2-3次','每3个月1-2次','每年1-2次']
 const matchLabels = ['非常不匹配','比较不匹配','一般','比较匹配','非常匹配']
-const liveMode = false // 正式收集需同时将 SCF 的 SURVEY_MODE 设置为 live
-// 仅指定站点启用预览答卷提交。本地文件及其他域名仅导出 Excel。
+const liveMode = true // 正式收集需同时将 SCF 的 SURVEY_MODE 设置为 live
+// 仅指定站点启用答卷提交。本地文件及其他域名仅导出 Excel。
 const uploadPath = location.origin === 'https://survey.xiaoxai.top'
   ? 'https://1343626054-kqzu4s3pi7.ap-guangzhou.tencentscf.com/' : ''
