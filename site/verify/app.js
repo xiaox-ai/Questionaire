@@ -1,6 +1,8 @@
-'use strict'
+'use strict';
+;(function(){
 const app = document.querySelector('#app')
-const key = liveMode && uploadPath ? surveyVersion+'-live' : surveyVersion
+const recovering=Boolean(uploadPath&&location.hash==='#recover')
+const key = recovering?surveyVersion+'-recovery':liveMode && uploadPath ? surveyVersion+'-live' : surveyVersion
 const blank = () => ({code:'', page:0, info:{q7:[]}, answers:[]})
 let data = blank()
 const warn = () => document.querySelector('#status').textContent='保存失败，请勿关闭'
@@ -13,9 +15,13 @@ const service = () => services[data.code[0]]
 const plan = () => plans[scenes()[data.page-1].id]
 const scenes = () => scenesFor(data.code)
 function go(page){
+  const old=data.page
   data.page=page
+  try{render()}catch(error){
+    data.page=old
+    throw error
+  }
   save()
-  render()
   window.scrollTo(0,0)
 }
 document.querySelector('#reset').onclick=()=>{
@@ -37,11 +43,11 @@ function group(num,name,title,labels,record,values=labels.map((_,i)=>i+1)){
 }
 function actions(next){
   return `<p id="error" role="alert"></p><div class="actions">
-  ${data.page?'<button id="back">← 上一步</button>':uploadPath?'<small>完成后请点击提交问卷</small>':'<a href="https://survey.xiaoxai.top/verify/">打开在线问卷</a>'}
+  ${data.page?'<button id="back">← 上一步</button>':'<small>完成后请点击提交问卷</small>'}
   <button type="button" class="primary" id="next">${next}　→</button></div>`
 }
 function intro(){
-  return `<section class="hero"><p>您好！感谢您参与本次问卷调查。我是风景园林专业的研究生。<br>本问卷旨在了解公众对不同公园场景的休闲消费意愿，为公园休闲服务配置与运营优化提供参考。<br class="desktop-break">本问卷采用匿名方式，所有数据仅用于学术研究。您宝贵的意见将为本研究提供重要支撑，感谢<br class="desktop-break">您的支持与配合！</p></section>
+  return `<section class="hero"><p>您好！感谢您参与本次问卷调查。我是风景园林专业的研究生。<br>本问卷旨在了解公众对不同公园场景的休闲消费意愿，为公园休闲服务配置与运营优化提供参考。本问卷采用匿名方式，所有数据仅用于学术研究。您宝贵的意见将为本研究提供重要支撑，感谢您的支持与配合！</p></section>
   <section class="card"><h2><span>第一部分</span>基础信息</h2>
   <fieldset><legend><i>1</i>受试者编号</legend>
   <div class="row"><input id="code" aria-label="受试者编号" maxlength="8" autocomplete="off" value="${valid(data.code)?data.code:''}"></div></fieldset>
@@ -103,6 +109,8 @@ function startVideo({url},backup,position){
   video.preload='auto'
   video.setAttribute('webkit-playsinline','')
   video.setAttribute('playsinline','')
+  video.setAttribute('x5-playsinline','true')
+  video.setAttribute('x5-video-player-type','h5-page')
   video.muted=playback.muted
   video.autoplay=false
   video.loop=true
@@ -111,12 +119,13 @@ function startVideo({url},backup,position){
   video.crossOrigin='anonymous'
   fallback.hidden=true
   box.replaceChildren(video,fallback)
-  let active=true,timer
+  let active=true,timer,blobURL,loader
   function stopTimer(){clearTimeout(timer)}
   function failed(reason){
     if(!active||!video.isConnected)return
     active=false
     stopTimer()
+    box.querySelector('.video-start')?.remove()
     video.pause()
     video.hidden=true
     fallback.firstChild.textContent=reason
@@ -128,6 +137,10 @@ function startVideo({url},backup,position){
       mountVideo({url},true,video.currentTime||position)
       return
     }
+    if(backup===true){
+      mountVideo({url},'buffer',video.currentTime||position)
+      return
+    }
     failed(video.error?.code===3?'视频解码失败，请尝试更新浏览器。':'视频加载失败，请重新加载或切换网络。')
   }
   retry.onclick=()=>mountVideo({url})
@@ -136,7 +149,12 @@ function startVideo({url},backup,position){
     return
   }
   const dispose=video.dispose
-  video.dispose=()=>{active=false;stopTimer();video.onerror=null;dispose()}
+  video.dispose=()=>{
+    active=false;stopTimer();video.onerror=null
+    if(loader)loader.abort()
+    if(blobURL)URL.revokeObjectURL(blobURL)
+    dispose()
+  }
   function watch(){
     stopTimer()
     if(active)timer=setTimeout(switchSource,backup?25000:10000)
@@ -145,7 +163,22 @@ function startVideo({url},backup,position){
   video.addEventListener('waiting',watch)
   for(const event of ['playing','canplay','pause'])video.addEventListener(event,stopTimer)
   if(position)video.addEventListener('loadedmetadata',()=>{video.currentTime=position},{once:true})
-  video.src=source.href
+  if(backup==='buffer'){
+    loader=new XMLHttpRequest()
+    loader.open('GET',source.href)
+    loader.responseType='blob'
+    loader.timeout=45000
+    loader.onerror=loader.ontimeout=switchSource
+    loader.onload=()=>{
+      if(!active)return
+      if(loader.status!==200||!loader.response.size){switchSource();return}
+      blobURL=URL.createObjectURL(loader.response)
+      playSource(blobURL)
+    }
+    loader.send()
+  }else playSource(source.href)
+  function playSource(src){
+  video.src=src
   watch()
   Promise.resolve(video.play()).catch(async err=>{
     if(!active||!video.isConnected)return
@@ -155,9 +188,15 @@ function startVideo({url},backup,position){
     }
     if(active&&!video.error){
       stopTimer()
-      box.querySelector('.pano-bar button').textContent='点击播放'
+      const start=document.createElement('button')
+      start.className='video-start'
+      start.textContent='点击播放'
+      start.onclick=()=>{video.muted=playback.muted;Promise.resolve(video.play()).catch(switchSource)}
+      video.addEventListener('playing',()=>start.remove(),{once:true})
+      box.append(start)
     }
   })
+  }
 }
 function render(){
   const previous=app.querySelector('video')
@@ -166,6 +205,7 @@ function render(){
     document.querySelector('#status').textContent=data.received?'答卷已上传':liveMode?'':'测试问卷'
   }
   document.body.classList.toggle("evaluating",data.page>0 && data.page<=scenes().length)
+  if(data.page>12&&uploadPath&&!data.received)data.page=12
   if(!data.page){
     if(!data.startedAt)Object.assign(playback,{rotate:true,muted:false})
     app.innerHTML=intro()
@@ -201,6 +241,7 @@ function render(){
     back.textContent='下一位受试者填写'
     back.onclick=()=>{
       if(!data.received&&!confirm('请先下载 JSON 备份。继续后将清空本机答卷，开始下一份问卷。'))return
+      if(recovering){localStorage.removeItem(key);location.replace(surveyHome);location.reload();return}
       data=blank()
       go(0)
     }
@@ -228,12 +269,13 @@ function sync(){
 // The three questions are always part of the page. Read native radio values
 // together, including at navigation time, independent of touch event order.
 function readScene(){
-  const answer=data.answers[data.page-1]
-  for(const name of ['match','willing','freq']){
-    const checked=app.querySelector('input[name="'+name+'"]:checked')
-    if(checked)answer[name]=Number(checked.value)
-    else delete answer[name]
+  const answer={}
+  const inputs=app.getElementsByTagName('input')
+  for(let i=0;i<inputs.length;i++){
+    const input=inputs[i]
+    if(input.checked&&['match','willing','freq'].includes(input.name))answer[input.name]=Number(input.value)
   }
+  data.answers[data.page-1]=answer
   if(answer.willing===0)delete answer.freq
   sync()
 }
@@ -289,7 +331,11 @@ function bindNavigation(button){
     catch(error){
       console.warn('Survey navigation',error.name)
       const status=app.querySelector('#error')
-      if(status)status.textContent='场景切换失败，请刷新页面后继续。'
+      if(status){
+        const line=String(error.stack||'').match(/app[.]js[^\s]*?:(\d+):\d+/)
+        status.textContent='场景 '+data.page+' 切换失败（'+error.name+' · '+(line?line[1]:'17')+'）。请点此重载当前进度。'
+        status.onclick=()=>location.reload()
+      }
     }
   }
   button.addEventListener('click',activate)
@@ -315,7 +361,7 @@ function bindNavigation(button){
 }
 function advanceSurvey(){
   if(data.page>scenes().length)return download()
-  const code=document.querySelector('#code')
+  const code=data.page===0?app.querySelector('#code'):null
   if(code && !valid(data.code)){
     code.setCustomValidity('请输入一个字母 A 至 L，例如 A。')
     code.reportValidity()
@@ -345,6 +391,7 @@ function advanceSurvey(){
     data.endedAt ||= Math.max(Date.now(),data.startedAt)
     save()
     if(uploadPath)return submitResponse()
+    if(!localPreview){location.replace(surveyHome);return}
   }
   go(data.page+1)
 }
@@ -358,20 +405,16 @@ async function submitResponse(){
   button.textContent='正在提交…'
   error.textContent=''
   try{
-    const target=new URL(uploadPath, location.href)
-    if(target.protocol!=='https:' || target.username || target.password ||
-       (target.origin!==location.origin && !/^[a-z0-9-]+\.ap-guangzhou\.tencentscf\.com$/.test(target.hostname)))throw Error('Invalid path')
     const payload=responseData()
-    const response=await fetch(target,{
-      method:'POST',mode:'cors',credentials:'omit',redirect:'error',signal:AbortSignal.timeout(15000),
-      headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)
-    })
-    if(!response.ok)throw Error('HTTP '+response.status)
-    const receipt=await response.json()
+    const receipt=await postSurvey(payload)
     if(receipt.saved!==true||receipt.id!==payload.id)throw Error('Invalid receipt')
     data.received=true
-    go(data.page+1)
+    data.page=13
+    save()
+    render()
+    window.scrollTo(0,0)
   }catch(reason){
+    if(data.received){location.reload();return}
     controls.forEach(el=>el.disabled=false)
     button.textContent='重新提交'
     error.textContent=({
@@ -379,7 +422,7 @@ async function submitResponse(){
       'HTTP 503':'云端暂未开放提交，请先下载备份。',
       'HTTP 403':'当前网站未获提交权限，请核对问卷网址。',
       'HTTP 400':'答卷未通过校验，请检查问卷版本和答案。'
-    })[reason.message] || '未收到云端保存确认，请重试或下载备份。'
+    })[reason.message] || '未收到云端确认（'+reason.message+'）。请保留本页，检查网络后重新提交或下载备份。'
     const backup=document.createElement('button')
     backup.textContent='下载 Excel 备份'
     backup.onclick=download
@@ -389,8 +432,29 @@ async function submitResponse(){
     error.append(backup,json)
   }finally{reset.disabled=false}
 }
+function newAnswerID(){
+  const bytes=crypto.getRandomValues(new Uint8Array(16))
+  bytes[6]=(bytes[6]&15)|64
+  bytes[8]=(bytes[8]&63)|128
+  return Array.from(bytes,(b,i)=>([4,6,8,10].includes(i)?'-':'')+b.toString(16).padStart(2,'0')).join('')
+}
+function postSurvey(payload){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest()
+    xhr.open('POST',uploadPath,true)
+    xhr.timeout=30000
+    xhr.setRequestHeader('Content-Type','application/json')
+    xhr.onload=()=>{
+      if(xhr.status!==200)return reject(Error('HTTP '+xhr.status))
+      try{resolve(JSON.parse(xhr.responseText))}catch{reject(Error('回执格式异常'))}
+    }
+    xhr.onerror=()=>reject(Error('网络请求失败'))
+    xhr.ontimeout=()=>reject(Error('等待回执超时'))
+    xhr.send(JSON.stringify(payload))
+  })
+}
 function responseData(){
-  data.submissionId ||= crypto.randomUUID()
+  data.submissionId ||= newAnswerID()
   save()
   const {startedAt,endedAt}=data
   const durationSeconds=Math.floor(endedAt/1000)-Math.floor(startedAt/1000)
@@ -412,4 +476,15 @@ function download(){
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
-render()
+const localPreview=['localhost','127.0.0.1','[::1]'].includes(location.hostname)||location.protocol==='file:'
+if(!uploadPath&&!localPreview){
+  showUpgrade(app,data,surveyHome,surveyVersion)
+}else if(recovering&&!data.code){
+  showImport(app,surveyVersion,draft=>{
+    data=draft
+    save()
+    render()
+  })
+}else render()
+
+})()

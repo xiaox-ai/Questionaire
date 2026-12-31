@@ -87,7 +87,6 @@ main{margin-top:12px}
 .hero,.card{padding:18px 14px;border-radius:14px}
 .hero{padding-bottom:20%;background-size:54% auto;margin-bottom:12px}
 .hero p{width:100%;font-size:15px;line-height:1.8}
-.desktop-break{display:none}
 .offer{padding:10px}
 .offer strong{flex-wrap:nowrap;white-space:nowrap;font-size:clamp(11px,3.9vw,17px);gap:0}
 .offer span+span:before{margin:0}
@@ -165,3 +164,9 @@ aside small{font-size:12px}
 
 .questions .actions{position:relative;z-index:1;padding-bottom:12px}
 #next{min-height:46px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.card textarea{display:block;width:100%;margin:16px 0;font:inherit;padding:10px}
+.card input[type=file]{width:100%;height:auto}
+.placeholder.panoramic video:not([hidden]){width:100%!important;height:100%!important;opacity:1;inset:0}
+.placeholder.panoramic canvas,.pano-bar{position:relative;z-index:1;background:#152e28}
+.placeholder.panoramic .video-start{position:absolute;top:30%;left:50%;transform:translateX(-50%);z-index:2;background:white;color:#164638;padding:10px 16px}
+.pano-bar .compat{font-size:12px}
